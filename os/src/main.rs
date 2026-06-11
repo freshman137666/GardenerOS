@@ -12,6 +12,7 @@ mod trap;
 mod loader;
 mod config;
 mod task;
+mod timer;
 
 global_asm!(include_str!("entry.asm"));
 global_asm!(include_str!("link_app.S"));
@@ -33,7 +34,10 @@ pub fn rust_main() -> ! {
     trap::init();
     // 静态加载所有多道程序至独立内存空间
     loader::load_apps();
-    // 启动首个任务，开启协作式流转
+    // 开启硬件时钟中断并埋下初次触发计数
+    trap::enable_timer_interrupt();
+    timer::set_next_trigger();
+    // 调度并运行首个任务
     task::run_first_task();
     panic!("Unreachable in rust_main!");
 }

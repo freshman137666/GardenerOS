@@ -1,18 +1,19 @@
 #![no_std]
 #![no_main]
 
+use core::arch::global_asm;
+
 #[macro_use]
 mod console;
 mod lang_items;
 mod sbi;
 mod syscall;
 mod trap;
-mod batch;
-
-use core::arch::global_asm;
+mod loader;
+mod config;
+mod task;
 
 global_asm!(include_str!("entry.asm"));
-// 链接由 build.rs 自动生成的应用数据汇编
 global_asm!(include_str!("link_app.S"));
 
 fn clear_bss() {
@@ -28,11 +29,11 @@ fn clear_bss() {
 #[unsafe(no_mangle)]
 pub fn rust_main() -> ! {
     clear_bss();
-    println!("[Kernel] Hello, world!");
-    // 初始化 Trap 处理
+    println!("[kernel] Hello, world!");
     trap::init();
-    // 初始化批处理管理器（打印应用信息）
-    batch::init();
-    // 开始运行第一个应用
-    batch::run_next_app();
+    // 静态加载所有多道程序至独立内存空间
+    loader::load_apps();
+    // 启动首个任务，开启协作式流转
+    task::run_first_task();
+    panic!("Unreachable in rust_main!");
 }

@@ -4,40 +4,37 @@
 #[macro_use]
 pub mod console;
 mod syscall;
-mod lang_items;
 
 use syscall::*;
 
-// 清空 .bss 段
-fn clear_bss() {
-    // 新版 Rust 要求 extern 块必须标记为 unsafe
-    unsafe extern "C" {
-        fn start_bss();
-        fn end_bss();
-    }
-    let start_bss_ptr = start_bss as *const () as usize;
-    let end_bss_ptr = end_bss as *const () as usize;
-    (start_bss_ptr..end_bss_ptr).for_each(|a| unsafe { (a as *mut u8).write_volatile(0) });
+#[panic_handler]
+fn panic_handler(info: &core::panic::PanicInfo) -> ! {
+    println!("{}", info);
+    sys_exit(-1);
+    loop {}
 }
 
-// 新版 Rust 要求这些影响安全性的属性必须包装在 unsafe() 中
 #[unsafe(no_mangle)]
-#[unsafe(link_section = ".text.entry")]
-pub extern "C" fn _start() -> ! {
-    clear_bss();
-    exit(main());
-    panic!("unreachable after sys_exit!");
-}
-
 #[linkage = "weak"]
-#[unsafe(no_mangle)]
 fn main() -> i32 {
     panic!("Cannot find main!");
 }
 
-pub fn write(fd: usize, buf: &[u8]) -> isize { sys_write(fd, buf) }
-pub fn exit(exit_code: i32) -> isize { sys_exit(exit_code) }
+#[unsafe(no_mangle)]
+#[linkage = "weak"]
+pub extern "C" fn _start() -> ! {
+    sys_exit(main());
+    loop {}
+}
+
+pub fn write(fd: usize, buf: &[u8]) -> isize { 
+    sys_write(fd, buf) 
+}
+
+pub fn exit(exit_code: i32) -> ! { 
+    sys_exit(exit_code);
+    loop {}
+}
 
 pub fn yield_() -> isize { sys_yield() }
-
 pub fn get_time() -> isize { sys_get_time() }

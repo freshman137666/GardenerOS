@@ -1,33 +1,33 @@
 .altmacro
 .macro SAVE_SN n
-    sd s\n, (\n+1)*8(sp)
+    sd s\n, (\n+2)*8(a0)
 .endm
 .macro LOAD_SN n
-    ld s\n, (\n+1)*8(sp)
+    ld s\n, (\n+2)*8(a1)
 .endm
     .section .text
     .globl __switch
 __switch:
     # __switch(
-    #     current_task_cx_ptr2: &*const TaskContext,
-    #     next_task_cx_ptr2: &*const TaskContext
+    #     current_task_cx_ptr: *mut TaskContext,
+    #     next_task_cx_ptr: *const TaskContext
     # )
-    # 在当前栈上分配空间并保存当前任务的上下文
-    addi sp, sp, -13*8
-    sd sp, 0(a0)
-    sd ra, 0(sp)
+    # 保存当前任务的内核栈指针
+    sd sp, 8(a0)
+    # 保存当前任务的 ra 和 s0~s11 寄存器
+    sd ra, 0(a0)
     .set n, 0
     .rept 12
         SAVE_SN %n
         .set n, n + 1
     .endr
-    # 切换到下一个任务的栈，并加载其上下文
-    ld sp, 0(a1)
-    ld ra, 0(sp)
+    # 恢复下一个任务的 ra 和 s0~s11 寄存器
+    ld ra, 0(a1)
     .set n, 0
     .rept 12
         LOAD_SN %n
         .set n, n + 1
     .endr
-    addi sp, sp, 13*8
+    # 恢复下一个任务的内核栈指针
+    ld sp, 8(a1)
     ret

@@ -5,14 +5,14 @@
 .macro LOAD_GP n
     ld x\n, \n*8(sp)
 .endm
-
-    .section .text
+    .section .text.trampoline
     .globl __alltraps
     .globl __restore
     .align 2
 __alltraps:
     csrrw sp, sscratch, sp
-    addi sp, sp, -34*8
+    # 现在 sp 指向用户空间中的 TrapContext，sscratch 指向用户栈
+    # 保存通用的寄存器环境
     sd x1, 1*8(sp)
     sd x3, 3*8(sp)
     .set n, 5
@@ -24,20 +24,35 @@ __alltraps:
     csrr t1, sepc
     sd t0, 32*8(sp)
     sd t1, 33*8(sp)
+    # 读取 sscratch 中的用户栈指针并保存到 TrapContext
     csrr t2, sscratch
     sd t2, 2*8(sp)
-    mv a0, sp
-    call trap_handler
+    # 加载内核页表 token (kernel_satp) 到 t0
+    ld t0, 34*8(sp)
+    # 加载内核中 trap_handler 的函数指针到 t1
+    ld t1, 36*8(sp)
+    # 切换到该任务对应的内核栈顶 (kernel_sp)
+    ld sp, 35*8(sp)
+    # 激活内核页表，一脚跨入内核空间
+    csrw satp, t0
+    sfence.vma
+    # 跃迁至真正的内核陷阱分发函数
+    jr t1
 
 __restore:
-    # 注意：根据多道协作系统要求，这里注释掉 mv sp, a0
-    # mv sp, a0
+    # a0: 用户空间中的 TrapContext 常量虚拟地址
+    # a1: 当前需要恢复的用户空间的页表 token
+    # 优先切回用户空间的独立页表
+    csrw satp, a1
+    sfence.vma
+    # 将 TrapContext 地址暂存至 sscratch
+    csrw sscratch, a0
+    mv sp, a0
+    # 开始基于用户空间的 TrapContext 恢复寄存器
     ld t0, 32*8(sp)
     ld t1, 33*8(sp)
-    ld t2, 2*8(sp)
     csrw sstatus, t0
     csrw sepc, t1
-    csrw sscratch, t2
     ld x1, 1*8(sp)
     ld x3, 3*8(sp)
     .set n, 5
@@ -45,6 +60,6 @@ __restore:
         LOAD_GP %n
         .set n, n+1
     .endr
-    addi sp, sp, 34*8
-    csrrw sp, sscratch, sp
+    # 彻底释放并恢复回应用的用户栈
+    ld sp, 2*8(sp)
     sret

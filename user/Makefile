@@ -12,7 +12,7 @@ OBJCOPY := rust-objcopy --binary-architecture=riscv64
 .RECIPEPREFIX := >
 
 elf: $(APPS)
-> @python3 build.py
+> @cargo build --release
 
 binary: elf
 > $(foreach elf, $(ELFS), $(OBJCOPY) $(elf) --strip-all -O binary $(patsubst $(TARGET_DIR)/%, $(TARGET_DIR)/%.bin, $(elf));)
